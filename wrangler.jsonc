@@ -8,9 +8,9 @@
     "DISCORD_APP_ID": "1585335136084430921",
     "DISCORD_PUBLIC_KEY": "e9a55e2b973c3ad12d4bfa8afe34c3c9b6e3743e3cdaaebbdf4f7c67a43867b0",
     // Canal onde o feed do Orkut aparece (cole o ID do canal)
-    "FEED_CANAL_ID": "COLE_AQUI_O_ID_DO_CANAL_DO_FEED",
+    "FEED_CANAL_ID": "1525872042962976982",
     // Canal PRIVADO só do bot, onde ele guarda as fotos de perfil (cole o ID do canal)
-    "ARQUIVOS_CANAL_ID": "COLE_AQUI_O_ID_DO_CANAL_DE_ARQUIVOS"
+    "ARQUIVOS_CANAL_ID": "1585341820920139936"
   },
   // O banco de dados (D1). Sem "database_id", o Wrangler acha o banco pelo nome "orkut" (ou cria, se não existir).
   "d1_databases": [
