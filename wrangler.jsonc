@@ -1,6 +1,6 @@
 {
   // O "name" precisa ser IGUAL ao nome do projeto criado no painel da Cloudflare.
-  "name": "orkut-alrp",
+  "name": "orkut",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   // Nada aqui é segredo. O token do bot NÃO vai aqui: fica como segredo DISCORD_BOT_TOKEN no painel da Cloudflare.
@@ -12,9 +12,9 @@
     // Canal PRIVADO só do bot, onde ele guarda as fotos de perfil (cole o ID do canal)
     "ARQUIVOS_CANAL_ID": "COLE_AQUI_O_ID_DO_CANAL_DE_ARQUIVOS"
   },
-  // O banco de dados (D1). Troque o database_id pelo ID que o painel mostra.
+  // O banco de dados (D1). Sem "database_id", o Wrangler acha o banco pelo nome "orkut" (ou cria, se não existir).
   "d1_databases": [
-    { "binding": "DB", "database_name": "orkut", "database_id": "COLE_AQUI_O_ID_DO_BANCO" }
+    { "binding": "DB", "database_name": "orkut" }
   ],
   // Logo padrão (perfil sem foto)
   "assets": { "directory": "./public" },

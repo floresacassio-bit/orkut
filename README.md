@@ -19,8 +19,8 @@ Quem é "administração": quem tem a permissão Administrador do Discord ou um 
 
 1. **Discord (portal de desenvolvedores):** crie o aplicativo; em *Instalação* use escopos `applications.commands` e `bot`, com as permissões Ver canais, Gerenciar webhooks, Enviar mensagens, Inserir links, Anexar arquivos e Ver histórico de mensagens. Em *Emojis*, envie `like_orkut`, `comments_orkut`, `repost_orkut` e `verificado_orkut` (sem eles o bot usa emojis comuns).
 2. **Canais:** o canal do feed (onde os posts aparecem) e um canal **privado só do bot** para guardar as fotos de perfil. Dê ao bot acesso aos dois.
-3. **Cloudflare:** crie o banco (*Storage & Databases → D1 → Create*, nome `orkut`) e cole o ID em `database_id`. Cole os IDs dos dois canais em `FEED_CANAL_ID` e `ARQUIVOS_CANAL_ID`, ambos no `wrangler.jsonc`.
-4. **Projeto na Cloudflare:** *Workers & Pages → Create → Import a repository* e escolha este repositório. O nome do projeto precisa ser `orkut-alrp`.
+3. **Cloudflare:** crie o banco (*Storage & Databases → D1 → Create*, nome `orkut`); o Wrangler o liga sozinho pelo nome. Cole os IDs dos dois canais em `FEED_CANAL_ID` e `ARQUIVOS_CANAL_ID`, ambos no `wrangler.jsonc`.
+4. **Projeto na Cloudflare:** *Workers & Pages → Create → Import a repository* e escolha este repositório. O nome do projeto precisa ser `orkut` (igual ao `name` do `wrangler.jsonc`).
 5. **Segredo:** no projeto, *Settings → Variables and Secrets → Add*, tipo **Secret**, nome `DISCORD_BOT_TOKEN`, valor = o token do bot. O token nunca vai no código nem em conversa.
 6. **Abra `https://<seu-worker>.workers.dev/instalar`.** Ele cria as tabelas, registra os comandos e mostra uma lista de ✅/❌ do que falta.
 7. No portal do Discord, cole `https://<seu-worker>.workers.dev/interactions` em *Interactions Endpoint URL* e salve.
