@@ -19,3 +19,14 @@ export const CARGOS_ADMIN = [
 export const EMOJIS = { like: 'like_orkut', comentario: 'comments_orkut', repost: 'repost_orkut', verificado: 'verificado_orkut' };
 // Se o emoji ainda não foi enviado, usa estes
 export const EMOJI_RESERVA = { like: '👍', comentario: '💬', repost: '🔁', verificado: '✔️' };
+
+// Partidos: o único tipo de cargo que um post pode mencionar (com notificação). Escreve-se "@PT", "@PDT"...
+// Para acrescentar um partido, é só incluir uma linha aqui.
+export const PARTIDOS = [
+  { sigla: 'PDT', nome: 'Partido Democrático Trabalhista', cargo: '1357867219933200615' },
+  { sigla: 'PT', nome: 'Partido dos Trabalhadores', cargo: '1357867219920359601' },
+  { sigla: 'PMDB', nome: 'Partido do Movimento Democrático Brasileiro', cargo: '1357867219933200613' },
+  { sigla: 'PR', nome: 'Partido da República', cargo: '1544106489218732133' },
+  { sigla: 'PFL', nome: 'Partido da Frente Liberal', cargo: '1550214095226015795' },
+];
+export const MAX_MENCOES = 8;   // por post, para ninguém lotar de notificação

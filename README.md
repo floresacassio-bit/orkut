@@ -9,6 +9,7 @@ A rede social do RP dentro do Discord: posts, curtir, comentar e repostar, com o
 - Cada post tem três botões: **curtir**, **comentar** e **repostar**, com contador.
   - Comentar publica um novo post com a linha "↪ respondendo a *Fulano*" (um link para o post original).
   - Repostar publica "X repostou" com o cartão do original embaixo.
+- **Menções** (em posts e comentários): `@usuario` marca o perfil e avisa o jogador dono; `@PT`, `@PDT`, `@PMDB`, `@PR` e `@PFL` avisam o cargo do partido. Nenhum outro cargo, nem `@everyone` ou `@here`, notifica. A lista de partidos está em `PARTIDOS` (`src/config.js`); para acrescentar um, é só incluir uma linha. A sigla de um partido não pode ser usada como @usuário de perfil.
 - `/orkut apagar` apaga um post seu (a administração apaga qualquer um).
 - `/orkut perfil editar` (o campo "perfil" só é preciso se tiver mais de um) e `/orkut perfil lista`.
 - Administração: `/orkut admin npc` (perfil de NPC, com ou sem selo), `/orkut admin postar` (posta por um NPC) e `/orkut admin verificar` (dá ou tira o selo rosa). A administração também comenta e reposta pelos NPCs.

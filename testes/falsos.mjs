@@ -52,7 +52,7 @@ export function discordFalso({ emojis = true } = {}) {
     if (m === 'POST' && (r = p.match(/^\/webhooks\/(\w+)\/(\w+)$/))) {
       if (e.falhas.webhook404) { e.falhas.webhook404 = false; return resp({ message: 'Unknown Webhook' }, 404); }
       if (e.falhas.webhook400) return resp({ message: 'Invalid Form Body' }, 400);
-      const id = 'P' + (++e.n); e.msgs[id] = { id, channel_id: 'FEED', embeds: corpo.embeds, components: corpo.components, username: corpo.username, avatar_url: corpo.avatar_url, arquivo, mentions: corpo.allowed_mentions, wh: r[1] };
+      const id = 'P' + (++e.n); e.msgs[id] = { id, channel_id: 'FEED', embeds: corpo.embeds, components: corpo.components, username: corpo.username, content: corpo.content, avatar_url: corpo.avatar_url, arquivo, mentions: corpo.allowed_mentions, wh: r[1] };
       return resp(e.msgs[id]);
     }
     if (m === 'PATCH' && (r = p.match(/^\/webhooks\/(\w+)\/(\w+)\/messages\/(@original|\w+)$/))) {
