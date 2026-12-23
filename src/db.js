@@ -62,15 +62,3 @@ export async function alternaCurtida(db, postId, usuario) {
 export const webhookDe = (db, canal) => um(db, 'SELECT * FROM webhooks WHERE canal_id = ?', canal);
 export const salvaWebhook = (db, canal, id, token) => exec(db, 'INSERT OR REPLACE INTO webhooks (canal_id, id, token) VALUES (?, ?, ?)', canal, id, token);
 export const apagaWebhook = (db, canal) => exec(db, 'DELETE FROM webhooks WHERE canal_id = ?', canal);
-
-// ---- imagens esperando o texto do post (entre o comando e o formulário) ----
-export async function guardaPendente(db, id, dados) {
-  await exec(db, 'DELETE FROM pendentes WHERE criado_em < ?', Date.now() - 864e5);
-  await exec(db, 'INSERT OR REPLACE INTO pendentes (id, dados, criado_em) VALUES (?, ?, ?)', id, JSON.stringify(dados), Date.now());
-}
-export async function pegaPendente(db, id) {
-  const r = await um(db, 'SELECT dados FROM pendentes WHERE id = ?', id);
-  if (!r) return null;
-  await exec(db, 'DELETE FROM pendentes WHERE id = ?', id);
-  return JSON.parse(r.dados);
-}

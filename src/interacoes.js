@@ -31,8 +31,20 @@ function rota(i) {
   return { caminho: caminho.join(' '), op: Object.fromEntries(o.map(x => [x.name, x])) };
 }
 const anexoDe = (i, op) => op && op.value ? (i.data.resolved && i.data.resolved.attachments && i.data.resolved.attachments[op.value]) || null : null;
-const valorModal = i => String(((i.data.components || [])[0]?.components || [])[0]?.value || '').trim();
-const modal = (custom_id, title, label, max) => json({ type: 9, data: { custom_id, title: title.slice(0, 45), components: [{ type: 1, components: [{ type: 4, custom_id: 'texto', label, style: 2, min_length: 1, max_length: max, required: true }] }] } });
+// Lê os campos de um formulário enviado: { custom_id: campo }. Vale para o formato novo (Label) e o antigo (linha de componentes).
+function campos(i) {
+  const m = {}, visita = cs => { for (const c of cs || []) { if (c.component) visita([c.component]); else if (c.components) visita(c.components); else if (c.custom_id) m[c.custom_id] = c; } };
+  visita(i.data.components); return m;
+}
+const textoDe = (cp, id) => String((cp[id] && cp[id].value) || '').trim();
+const anexoDoForm = (i, cp, id) => { const k = cp[id] && cp[id].values && cp[id].values[0]; return k ? (i.data.resolved && i.data.resolved.attachments && i.data.resolved.attachments[k]) || null : null; };
+
+// Peças de formulário (Label = título + campo)
+const campoTexto = (label, max, { id = 'texto', obrigatorio = true } = {}) => ({ type: 18, label, component: { type: 4, custom_id: id, style: 2, max_length: max, required: obrigatorio, ...(obrigatorio ? { min_length: 1 } : {}) } });
+const campoImagem = { type: 18, label: 'Imagem (opcional)', description: 'PNG, JPG, GIF ou WEBP', component: { type: 19, custom_id: 'imagem', min_values: 0, max_values: 1, required: false, file_types: ['image'] } };
+const campoPerfil = ps => ({ type: 18, label: 'Postar como', component: { type: 3, custom_id: 'perfil', required: true, options: ps.slice(0, 25).map(p => ({ label: p.nome.slice(0, 100), value: String(p.id), description: '@' + p.handle })) } });
+const formulario = (custom_id, title, componentes) => json({ type: 9, data: { custom_id, title: title.slice(0, 45), components: componentes } });
+const formComentario = (custom_id, nome) => formulario(custom_id, 'Comentar como ' + nome, [campoTexto('Seu comentário', MAX_TEXTO_COMENTARIO)]);
 
 // Perfis que a pessoa pode usar para postar (os dela; e os NPCs, se for da administração)
 const perfisUsaveis = (db, user, admin, q = '') => D.listaPerfis(db, { dono: user, npcs: admin, q });
@@ -49,23 +61,22 @@ export async function trataInteracao(req, env, ctx, f = fetch) {
   const c = { env, f: (...a) => f(...a), api, db: env.DB, origem: new URL(req.url).origin, guildId: i.guild_id };
   const tarefa = fn => { ctx.waitUntil(fn().then(t => responde(f, i, t)).catch(e => { if (!(e instanceof Aviso)) console.error('orkut', e && e.stack || e); return responde(f, i, '❌ ' + textoDoErro(e)); }).catch(e => console.error('orkut: falha ao responder', e && e.stack || e))); return json({ type: 5, data: { flags: 64 } }); };
 
+  // ---------- /postar: abre direto o formulário (texto + imagem) ----------
+  const formularioPost = (p, meus) => formulario(`pm:${p ? p.id : 0}`, p ? 'Nova postagem' : 'Nova postagem', [...(p ? [] : [campoPerfil(meus)]), campoTexto('O que você quer postar?', MAX_TEXTO_POST, { obrigatorio: false }), campoImagem]);
+  if (i.type === 2 && i.data.name === 'postar') {
+    const meus = await D.listaPerfis(c.db, { dono: user });
+    if (!meus.length) return soVoce('Você ainda não tem perfil no Orkut. Crie com `/orkut perfil criar`.');
+    return formularioPost(meus.length === 1 ? meus[0] : null, meus);
+  }
+
   // ---------- comandos ----------
   if (i.type === 2 && i.data.name === 'orkut') {
     const { caminho, op } = rota(i);
-    if (caminho === 'perfil criar') return tarefa(() => criarPerfil(c, { dono: user, nome: op.nome.value, handle: op.handle.value, att: anexoDe(i, op.foto) }));
-    if (caminho === 'perfil editar') return tarefa(() => editarPerfil(c, { userId: user, admin, perfil: op.perfil.value, nome: op.nome && op.nome.value, handle: op.handle && op.handle.value, att: anexoDe(i, op.foto) }));
+    if (caminho === 'perfil criar') return tarefa(() => criarPerfil(c, { dono: user, nome: op.nome.value, handle: op.handle.value, att: anexoDe(i, op.foto), admin }));
+    if (caminho === 'perfil editar') return tarefa(() => editarPerfil(c, { userId: user, admin, perfil: op.perfil && op.perfil.value, nome: op.nome && op.nome.value, handle: op.handle && op.handle.value, att: anexoDe(i, op.foto) }));
     if (caminho === 'perfil lista') {
       const l = await D.listaPerfis(c.db, { dono: user });
       return soVoce(l.length ? 'Seus perfis:\n' + l.map(p => '• ' + cabecalho(p, null).replace('✔️', '☑️')).join('\n') : 'Você ainda não tem perfil. Crie com `/orkut perfil criar`.');
-    }
-    if (caminho === 'postar') {
-      const p = await achaPerfil(c.db, op.perfil.value);
-      if (!p) return soVoce('Não achei esse perfil. Escolha um da lista que aparece ao digitar.');
-      if (!podeUsarPerfil(p, user, admin)) return soVoce('Esse perfil não é seu.');
-      const att = anexoDe(i, op.imagem), erro = conferirImagem(att, MAX_IMAGEM); if (erro) return soVoce(erro);
-      let pend = '0';
-      if (att) { await D.guardaPendente(c.db, i.id, { url: att.url, content_type: att.content_type, size: att.size }); pend = i.id; }
-      return modal(`pm:${p.id}:${pend}`, 'Postar como ' + p.nome, 'O que você quer postar?', MAX_TEXTO_POST);
     }
     if (caminho === 'apagar') return tarefa(async () => {
       const p = await D.postPorId(c.db, op.post.value);
@@ -73,8 +84,14 @@ export async function trataInteracao(req, env, ctx, f = fetch) {
       if (p.autor !== user && !admin) throw new Aviso('Só quem postou (ou a administração) pode apagar.');
       await apagaPost(c, p); return `✅ Post ${p.id} apagado.`;
     });
-    if (caminho === 'admin npc' || caminho === 'admin verificar') {
+    if (caminho === 'admin npc' || caminho === 'admin verificar' || caminho === 'admin postar') {
       if (!admin) return soVoce('Isso é só para a administração.');
+      if (caminho === 'admin postar') {
+        const p = await achaPerfil(c.db, op.perfil.value);
+        if (!p) return soVoce('Não achei esse perfil. Escolha um da lista que aparece ao digitar.');
+        if (!podeUsarPerfil(p, user, admin)) return soVoce('Você só pode postar por NPCs ou por perfis seus.');
+        return formularioPost(p, []);
+      }
       if (caminho === 'admin npc') return tarefa(() => criarPerfil(c, { dono: user, nome: op.nome.value, handle: op.handle.value, att: anexoDe(i, op.foto), npc: true, verificado: !!(op.verificado && op.verificado.value) }));
       return tarefa(() => defineVerificado(c, { perfil: op.perfil.value, verificado: !!op.verificado.value }));
     }
@@ -113,7 +130,7 @@ export async function trataInteracao(req, env, ctx, f = fetch) {
       const perfilId = (i.data.values || [])[0];
       const p = await achaPerfil(c.db, perfilId);
       if (!podeUsarPerfil(p, user, admin)) return soVoce('Esse perfil não é seu.');
-      if (acao === 'cs') return modal(`cm:${postId}:${p.id}`, 'Comentar como ' + p.nome, 'Seu comentário', MAX_TEXTO_COMENTARIO);
+      if (acao === 'cs') return formComentario(`cm:${postId}:${p.id}`, p.nome);
       ctx.waitUntil(fazRepost(perfilId).then(t => responde(f, i, t)).catch(e => { if (!(e instanceof Aviso)) console.error('orkut', e && e.stack || e); return responde(f, i, '❌ ' + textoDoErro(e)); }));
       return json({ type: 7, data: { content: '⏳ Repostando…', components: [] } });
     }
@@ -121,23 +138,24 @@ export async function trataInteracao(req, env, ctx, f = fetch) {
     const ps = await perfisUsaveis(c.db, user, admin);
     if (!ps.length) return soVoce('Você ainda não tem perfil no Orkut. Crie com `/orkut perfil criar`.');
     if (ps.length === 1) {
-      if (acao === 'c') return modal(`cm:${postId}:${ps[0].id}`, 'Comentar como ' + ps[0].nome, 'Seu comentário', MAX_TEXTO_COMENTARIO);
+      if (acao === 'c') return formComentario(`cm:${postId}:${ps[0].id}`, ps[0].nome);
       return tarefa(() => fazRepost(String(ps[0].id)));
     }
     return json({ type: 4, data: { flags: 64, content: acao === 'c' ? 'Comentar como qual perfil?' : 'Repostar como qual perfil?', components: [{ type: 1, components: [{ type: 3, custom_id: `${acao}s:${postId}`, placeholder: 'Escolha o perfil', options: ps.slice(0, 25).map(opcao) }] }] } });
   }
 
-  // ---------- formulários ----------
+  // ---------- formulários enviados ----------
   if (i.type === 5) {
-    const [acao, a, b] = String(i.data.custom_id).split(':'), texto = valorModal(i);
+    const [acao, a, b] = String(i.data.custom_id).split(':'), cp = campos(i), texto = textoDe(cp, 'texto');
     if (acao === 'pm') {                                                   // post novo
-      if (!texto) return soVoce('O post não pode ficar vazio.');
+      const att = anexoDoForm(i, cp, 'imagem'), erroImg = conferirImagem(att, MAX_IMAGEM);
+      if (!texto && !att) return soVoce('Escreva um texto ou anexe uma imagem.');
+      if (erroImg) return soVoce(erroImg);
       return tarefa(async () => {
-        const p = await achaPerfil(c.db, a);
+        const perfilId = a !== '0' ? a : (cp.perfil && cp.perfil.values && cp.perfil.values[0]);
+        const p = await achaPerfil(c.db, perfilId);
         if (!podeUsarPerfil(p, user, admin)) throw new Aviso('Esse perfil não é seu.');
-        const imagem = b && b !== '0' ? await D.pegaPendente(c.db, b) : null;
-        if (b && b !== '0' && !imagem) throw new Aviso('A imagem expirou. Use `/orkut postar` de novo.');
-        const r = await publicaPost(c, { perfil: p, texto: texto.slice(0, MAX_TEXTO_POST), imagem, autor: user });
+        const r = await publicaPost(c, { perfil: p, texto: texto.slice(0, MAX_TEXTO_POST), imagem: att, autor: user });
         return `✅ Publicado: ${r.link}`;
       });
     }

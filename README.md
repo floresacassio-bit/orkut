@@ -4,14 +4,14 @@ A rede social do RP dentro do Discord: posts, curtir, comentar e repostar, com o
 
 ## O que ele faz
 
-- `/orkut perfil criar` cria o perfil de um personagem (nome, @usuário, foto opcional). Cada jogador pode ter até 5.
-- `/orkut postar` escolhe o perfil, abre um formulário para o texto (aceita várias linhas) e publica no canal do feed com o nome e a foto do personagem. Imagem opcional.
+- `/orkut perfil criar` cria o perfil do personagem (nome, @usuário, foto opcional). **Jogador comum tem um perfil só**; a administração pode ter até 5, além dos NPCs.
+- `/postar` (sem opções) abre direto um formulário com o texto (várias linhas) e a imagem (opcional). Quem tem um perfil só nem vê escolha de perfil; quem tem vários escolhe dentro do formulário.
 - Cada post tem três botões: **curtir**, **comentar** e **repostar**, com contador.
   - Comentar publica um novo post com a linha "↪ respondendo a *Fulano*" (um link para o post original).
   - Repostar publica "X repostou" com o cartão do original embaixo.
 - `/orkut apagar` apaga um post seu (a administração apaga qualquer um).
-- `/orkut perfil editar` e `/orkut perfil lista`.
-- Administração: `/orkut admin npc` (perfil de NPC, com ou sem selo) e `/orkut admin verificar` (dá ou tira o selo rosa). A administração também posta, comenta e reposta pelos NPCs.
+- `/orkut perfil editar` (o campo "perfil" só é preciso se tiver mais de um) e `/orkut perfil lista`.
+- Administração: `/orkut admin npc` (perfil de NPC, com ou sem selo), `/orkut admin postar` (posta por um NPC) e `/orkut admin verificar` (dá ou tira o selo rosa). A administração também comenta e reposta pelos NPCs.
 
 Quem é "administração": quem tem a permissão Administrador do Discord ou um dos cargos de `CARGOS_ADMIN` em `src/config.js` (os mesmos do Arauto). Dá para acrescentar mais cargos na variável `CARGOS_ADMIN_IDS` (IDs separados por vírgula).
 
