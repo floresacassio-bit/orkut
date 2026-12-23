@@ -2,7 +2,7 @@
 import * as D from './db.js';
 import { Aviso } from './erros.js';
 import { guardaFoto, apagaFoto, conferirImagem } from './acoes.js';
-import { MAX_PERFIS, MAX_FOTO } from './config.js';
+import { MAX_PERFIS_JOGADOR, MAX_PERFIS_ADMIN, MAX_FOTO } from './config.js';
 import { limpaNome, normalizaHandle, nomeValido, handleValido } from './cartao.js';
 
 const MSG_NOME = 'Nome inválido: use de 2 a 60 caracteres e sem as palavras "discord" ou "clyde" (o Discord não deixa).';
@@ -20,12 +20,13 @@ export async function achaPerfil(db, valor) {
   return h ? D.perfilPorHandle(db, h) : null;
 }
 
-export async function criarPerfil(c, { dono, nome, handle, att, npc = false, verificado = false }) {
+export async function criarPerfil(c, { dono, nome, handle, att, npc = false, verificado = false, admin = false }) {
   nome = limpaNome(nome); handle = normalizaHandle(handle);
   if (!nomeValido(nome)) throw new Aviso(MSG_NOME);
   if (!handleValido(handle)) throw new Aviso(MSG_HANDLE);
   if (await D.perfilPorHandle(c.db, handle)) throw new Aviso(`O usuário @${handle} já existe. Escolha outro.`);
-  if (!npc && (await D.contaPerfis(c.db, dono)) >= MAX_PERFIS) throw new Aviso(`Você já tem ${MAX_PERFIS} perfis, que é o máximo.`);
+  const maximo = admin ? MAX_PERFIS_ADMIN : MAX_PERFIS_JOGADOR;
+  if (!npc && (await D.contaPerfis(c.db, dono)) >= maximo) throw new Aviso(maximo === 1 ? 'Você já tem um perfil. Cada jogador tem um só; para mudar nome, usuário ou foto, use `/orkut perfil editar`.' : `Você já tem ${maximo} perfis, que é o máximo.`);
   const erroImg = conferirImagem(att, MAX_FOTO); if (erroImg) throw new Aviso(erroImg);
   const foto = att ? await guardaFoto(c, att, handle) : {};
   try { await D.criaPerfil(c.db, { dono: npc ? null : dono, nome, handle, ...foto, verificado, npc }); }
@@ -34,7 +35,13 @@ export async function criarPerfil(c, { dono, nome, handle, att, npc = false, ver
 }
 
 export async function editarPerfil(c, { userId, admin, perfil, nome, handle, att }) {
-  const p = await achaPerfil(c.db, perfil);
+  let p;
+  if (perfil === undefined || perfil === '') {                    // sem escolher: vale o perfil da própria pessoa, se for um só
+    const meus = await D.listaPerfis(c.db, { dono: userId });
+    if (meus.length > 1) throw new Aviso('Você tem mais de um perfil: escolha qual no campo "perfil".');
+    p = meus[0];
+    if (!p) throw new Aviso('Você ainda não tem perfil. Crie com `/orkut perfil criar`.');
+  } else p = await achaPerfil(c.db, perfil);
   if (!p) throw new Aviso('Não achei esse perfil. Escolha um da lista que aparece ao digitar.');
   if (!podeEditarPerfil(p, userId, admin)) throw new Aviso('Esse perfil não é seu.');
   const mud = {};

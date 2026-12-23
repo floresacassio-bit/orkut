@@ -30,12 +30,22 @@ async function ambiente({ emojis = true, data = '20/12/2006' } = {}) {
     return { ...base(user, extra), type: 2, data: { name: 'orkut', options: o, resolved: attachments ? { attachments } : undefined } };
   };
   const clique = (user, custom_id, extra = {}, mem) => ({ ...base(user, mem), type: 3, data: { custom_id, component_type: 2, ...extra } });
-  const modal = (user, custom_id, texto, mem) => ({ ...base(user, mem), type: 5, data: { custom_id, components: [{ type: 1, components: [{ type: 4, custom_id: 'texto', value: texto }] }] } });
-  const perfil = async (user, nome, handle, att) => { await envia(slash(user, 'perfil criar', { nome, handle, ...(att ? { foto: 'F1' } : {}) }, att ? { F1: att } : undefined)); await fim(); };
-  const post = async (user, perfilId, texto) => { const r = await envia(slash(user, 'postar', { perfil: String(perfilId) })); const cid = r.corpo.data.custom_id; await envia(modal(user, cid, texto)); await fim(); return d.respostas[d.respostas.length - 1].corpo.content; };
-  return { db, d, env, ctx, base, envia, fim, ultima, slash, clique, modal, perfil, post };
+  // formulário enviado (formato novo: Label). `campos` = texto, ou { texto, imagem: anexo, perfil: id }
+  const modal = (user, custom_id, campos, mem) => {
+    const c = typeof campos === 'string' ? { texto: campos } : campos, comp = [], resolved = {};
+    if (c.perfil !== undefined) comp.push({ type: 18, id: 1, component: { type: 3, custom_id: 'perfil', values: [String(c.perfil)] } });
+    if (c.texto !== undefined) comp.push({ type: 18, id: 2, component: { type: 4, custom_id: 'texto', value: c.texto } });
+    comp.push({ type: 18, id: 3, component: { type: 19, custom_id: 'imagem', values: c.imagem ? [c.imagem.id] : [] } });
+    if (c.imagem) resolved.attachments = { [c.imagem.id]: c.imagem };
+    return { ...base(user, mem), type: 5, data: { custom_id, components: comp, resolved } };
+  };
+  const postarCmd = (user, mem) => ({ ...base(user, mem), type: 2, data: { name: 'postar' } });
+  const perfil = async (user, nome, handle, att, mem) => { await envia(slash(user, 'perfil criar', { nome, handle, ...(att ? { foto: 'F1' } : {}) }, att ? { F1: att } : undefined, mem)); await fim(); };
+  const post = async (user, perfilId, campos, mem) => { await envia(modal(user, 'pm:' + perfilId, campos, mem)); await fim(); return d.respostas[d.respostas.length - 1].corpo.content; };
+  return { db, d, env, ctx, base, envia, fim, ultima, slash, clique, modal, perfil, post, postarCmd };
 }
 const PNG = { id: 'F1', url: 'https://cdn.discordapp.com/anexo/foto.png', content_type: 'image/png', size: 4, filename: 'foto.png' };
+const ADM = { permissions: '8' };
 const msgsDoFeed = d => Object.values(d.msgs).filter(m => m.channel_id === 'FEED');
 
 // ---------- cartões ----------
@@ -70,8 +80,8 @@ test('repost: cartão curto + cartão do original', () => {
 });
 test('definição dos comandos: obrigatórios antes dos opcionais e nomes válidos', () => {
   const confere = o => { let viuOpc = false; for (const x of o || []) { assert.match(x.name, /^[a-z0-9_-]{1,32}$/); assert.ok(x.description.length <= 100, x.name); if (x.type >= 3) { if (!x.required) viuOpc = true; else assert.ok(!viuOpc, 'obrigatório depois de opcional: ' + x.name); } else confere(x.options); } };
-  confere(COMANDOS[0].options);
-  assert.equal(COMANDOS[0].options.length <= 25, true);
+  for (const cmd of COMANDOS) { confere(cmd.options); assert.ok(cmd.options === undefined || cmd.options.length <= 25); }
+  const postar = COMANDOS.find(c => c.name === 'postar'); assert.ok(postar && !postar.options, '/postar não tem opções: abre direto o formulário');
 });
 
 // ---------- fluxo completo ----------
@@ -95,11 +105,16 @@ test('perfil criar: resposta rápida + perfil no banco; usuário repetido e inv�
   await a.envia(a.slash('U2', 'perfil criar', { nome: 'Discord Fake', handle: 'fake' })); await a.fim();
   assert.match(a.ultima(), /Nome inválido/);
 });
-test('limite de perfis por jogador', async () => {
+test('limite de perfis: jogador comum tem um só; administração, até 5 (NPC não conta)', async () => {
   const a = await ambiente();
-  for (let k = 1; k <= 5; k++) await a.perfil('U1', 'Pessoa ' + k, 'pessoa' + k);
-  await a.envia(a.slash('U1', 'perfil criar', { nome: 'Sexta', handle: 'sexta' })); await a.fim();
+  await a.perfil('U1', 'Ana', 'ana');
+  await a.envia(a.slash('U1', 'perfil criar', { nome: 'Outra', handle: 'outra' })); await a.fim();
+  assert.match(a.ultima(), /Você já tem um perfil/);
+  for (let k = 1; k <= 5; k++) await a.perfil('U2', 'Pessoa ' + k, 'pessoa' + k, undefined, ADM);
+  await a.envia(a.slash('U2', 'perfil criar', { nome: 'Sexta', handle: 'sexta' }, undefined, ADM)); await a.fim();
   assert.match(a.ultima(), /máximo/);
+  await a.envia(a.slash('U2', 'admin npc', { nome: 'NPC', handle: 'npc1' }, undefined, ADM)); await a.fim();
+  assert.match(a.ultima(), /NPC criado/);
 });
 test('perfil com foto: a foto vai para o canal de arquivos e o post usa o link novo', async () => {
   const a = await ambiente();
@@ -119,13 +134,30 @@ test('foto que não é imagem ou é grande demais é recusada', async () => {
   assert.match(a.ultima(), /passa de 8 MB/);
   assert.equal((await a.db.prepare('SELECT * FROM perfis').all()).results.length, 0);
 });
-test('postar: abre o formulário e publica pelo webhook com nome, foto padrão, cartão rosa, data e botões', async () => {
+test('/postar: abre direto o formulário (texto + imagem), sem escolher perfil', async () => {
   const a = await ambiente();
   await a.perfil('U1', 'Ana Lima', 'ana_lima');
-  const r = await a.envia(a.slash('U1', 'postar', { perfil: '1' }));
-  assert.equal(r.corpo.type, 9); assert.equal(r.corpo.data.custom_id, 'pm:1:0'); assert.equal(r.corpo.data.components[0].components[0].max_length, 1800);
-  await a.envia(a.modal('U1', 'pm:1:0', 'Que festa foi aquela ontem!')); await a.fim();
-  assert.match(a.ultima(), /✅ Publicado: https:\/\/discord\.com\/channels\/G\/FEED\/P\d+/);
+  const r = await a.envia(a.postarCmd('U1'));
+  assert.equal(r.corpo.type, 9); assert.equal(r.corpo.data.custom_id, 'pm:1');
+  const [t, img] = r.corpo.data.components;
+  assert.equal(r.corpo.data.components.length, 2);                                   // sem campo de perfil
+  assert.deepEqual([t.type, t.component.type, t.component.style, t.component.max_length, t.component.required], [18, 4, 2, 1800, false]);
+  assert.deepEqual([img.component.type, img.component.required, img.component.max_values, img.component.file_types], [19, false, 1, ['image']]);
+  assert.match((await a.envia(a.postarCmd('U5'))).corpo.data.content, /ainda não tem perfil/);
+});
+test('quem tem vários perfis (administração) escolhe o perfil dentro do formulário', async () => {
+  const a = await ambiente();
+  await a.perfil('U1', 'Ana', 'ana', undefined, ADM); await a.perfil('U1', 'Bruno', 'bru', undefined, ADM);
+  const r = await a.envia(a.postarCmd('U1', ADM));
+  assert.equal(r.corpo.data.custom_id, 'pm:0');
+  const sel = r.corpo.data.components[0].component; assert.equal(sel.type, 3); assert.deepEqual(sel.options.map(o => o.value), ['1', '2']);
+  await a.envia(a.modal('U1', 'pm:0', { perfil: 2, texto: 'oi do Bruno' }, ADM)); await a.fim();
+  assert.equal(msgsDoFeed(a.d)[0].username, 'Bruno');
+});
+test('publica pelo webhook com nome, foto padrão, cartão rosa, data e botões', async () => {
+  const a = await ambiente();
+  await a.perfil('U1', 'Ana Lima', 'ana_lima');
+  assert.match(await a.post('U1', 1, 'Que festa foi aquela ontem!'), /✅ Publicado: https:\/\/discord\.com\/channels\/G\/FEED\/P\d+/);
   const [m] = msgsDoFeed(a.d);
   assert.equal(m.username, 'Ana Lima'); assert.equal(m.avatar_url, 'https://x/orkut.png');
   assert.deepEqual(m.mentions, { parse: [] });
@@ -133,9 +165,8 @@ test('postar: abre o formulário e publica pelo webhook com nome, foto padrão, 
   assert.equal(m.embeds[0].footer.text, 'orkut · 20/12/2006 · post:1');
   assert.deepEqual(m.components[0].components.map(b => b.label), ['0', '0', '0']);
   assert.deepEqual(m.components[0].components[0].emoji, { id: '111', name: 'like_orkut' });
-  const chamada = a.d.chamadas.find(c => c.p === '/webhooks/W2/T2');
-  assert.match(chamada.q, /wait=true/);
-  const row = await a.db.prepare('SELECT * FROM posts').first(); assert.equal(row.msg_id, a.d.chamadas.length && m.id); assert.equal(row.data_rp, '20/12/2006'); assert.equal(row.autor, 'U1');
+  assert.match(a.d.chamadas.find(c => c.p === '/webhooks/W2/T2').q, /wait=true/);
+  const row = await a.db.prepare('SELECT * FROM posts').first(); assert.equal(row.msg_id, m.id); assert.equal(row.data_rp, '20/12/2006'); assert.equal(row.autor, 'U1');
 });
 test('o webhook é criado uma vez só e reaproveitado; se o Discord o apagar, o bot cria outro', async () => {
   const a = await ambiente();
@@ -146,24 +177,27 @@ test('o webhook é criado uma vez só e reaproveitado; se o Discord o apagar, o 
   assert.equal(a.d.webhooks, 2);
   assert.equal(msgsDoFeed(a.d).length, 3);
 });
-test('post com imagem: a imagem é baixada e enviada de novo (o link não vence)', async () => {
+test('post com imagem anexada no formulário: é baixada e enviada de novo (o link não vence)', async () => {
   const a = await ambiente();
   await a.perfil('U1', 'Ana', 'ana');
-  const r = await a.envia(a.slash('U1', 'postar', { perfil: '1', imagem: 'F1' }, { F1: PNG }));
-  assert.match(r.corpo.data.custom_id, /^pm:1:I\d+$/);
-  await a.envia(a.modal('U1', r.corpo.data.custom_id, 'olha isso')); await a.fim();
+  await a.post('U1', 1, { texto: 'olha isso', imagem: PNG });
   const [m] = msgsDoFeed(a.d);
   assert.equal(m.arquivo.nome, 'imagem.png'); assert.equal(m.embeds[0].image.url, 'attachment://imagem.png');
-  assert.equal((await a.db.prepare('SELECT * FROM pendentes').all()).results.length, 0);
 });
-test('postar com perfil de outra pessoa é recusado; texto vazio também', async () => {
+test('post só com imagem vale; sem texto e sem imagem não; arquivo que não é imagem é recusado', async () => {
   const a = await ambiente();
   await a.perfil('U1', 'Ana', 'ana');
-  assert.match((await a.envia(a.slash('U2', 'postar', { perfil: '1' }))).corpo.data.content, /não é seu/);
-  assert.match((await a.envia(a.slash('U2', 'postar', { perfil: 'zzz' }))).corpo.data.content, /Não achei/);
-  await a.envia(a.modal('U2', 'pm:1:0', 'invasão')); await a.fim();
+  await a.post('U1', 1, { texto: '', imagem: PNG });
+  assert.equal(msgsDoFeed(a.d)[0].embeds[0].description, '**Ana** · @ana');
+  assert.match((await a.envia(a.modal('U1', 'pm:1', { texto: '' }))).corpo.data.content, /texto ou anexe uma imagem/);
+  assert.match((await a.envia(a.modal('U1', 'pm:1', { texto: 'x', imagem: { ...PNG, content_type: 'application/pdf' } }))).corpo.data.content, /PNG, JPG, GIF ou WEBP/);
+  assert.equal(msgsDoFeed(a.d).length, 1);
+});
+test('não dá para postar com perfil de outra pessoa (nem forjando o formulário)', async () => {
+  const a = await ambiente();
+  await a.perfil('U1', 'Ana', 'ana');
+  await a.envia(a.modal('U2', 'pm:1', 'invasão')); await a.fim();
   assert.match(a.ultima(), /não é seu/); assert.equal(msgsDoFeed(a.d).length, 0);
-  assert.match((await a.envia(a.modal('U1', 'pm:1:0', ''))).corpo.data.content, /vazio/);
 });
 test('se o Discord recusar a publicação, o post some do banco e a pessoa recebe o aviso', async () => {
   const a = await ambiente();
@@ -187,18 +221,19 @@ test('comentar: sem perfil avisa; com um perfil abre o formulário; com vários 
   assert.match((await a.envia(a.clique('U2', 'c:1'))).corpo.data.content, /ainda não tem perfil/);
   await a.perfil('U2', 'Bia', 'bia');
   let r = await a.envia(a.clique('U2', 'c:1')); assert.equal(r.corpo.type, 9); assert.equal(r.corpo.data.custom_id, 'cm:1:2');
-  await a.perfil('U2', 'Bia 2', 'bia2');
-  r = await a.envia(a.clique('U2', 'c:1'));
+  assert.equal(r.corpo.data.components[0].component.type, 4);
+  await a.perfil('U2', 'Bia 2', 'bia2', undefined, ADM);
+  r = await a.envia(a.clique('U2', 'c:1', {}, ADM));
   assert.equal(r.corpo.type, 4); const menu = r.corpo.data.components[0].components[0];
   assert.equal(menu.custom_id, 'cs:1'); assert.deepEqual(menu.options.map(o => o.description), ['@bia', '@bia2']);
-  r = await a.envia(a.clique('U2', 'cs:1', { component_type: 3, values: ['3'] })); assert.equal(r.corpo.data.custom_id, 'cm:1:3');
-  assert.match((await a.envia(a.clique('U2', 'cs:1', { component_type: 3, values: ['1'] }))).corpo.data.content, /não é seu/);
+  r = await a.envia(a.clique('U2', 'cs:1', { component_type: 3, values: ['3'] }, ADM)); assert.equal(r.corpo.data.custom_id, 'cm:1:3');
+  assert.match((await a.envia(a.clique('U2', 'cs:1', { component_type: 3, values: ['1'] }, ADM))).corpo.data.content, /não é seu/);
 });
 test('comentário publicado: "respondendo a" com link, sem o texto original, e o contador do post sobe', async () => {
   const a = await ambiente();
   await a.perfil('U1', 'Ana', 'ana'); await a.post('U1', 1, 'texto secreto do original');
   await a.perfil('U2', 'Bia', 'bia');
-  await a.envia(a.modal('U2', 'cm:1:2', 'Concordo!')); await a.fim();
+  await a.envia(a.modal('U2', 'cm:1:2', { texto: 'Concordo!' })); await a.fim();
   assert.match(a.ultima(), /✅ Comentário publicado/);
   const [orig, com] = msgsDoFeed(a.d);
   assert.equal(com.username, 'Bia');
@@ -211,8 +246,7 @@ test('comentário publicado: "respondendo a" com link, sem o texto original, e o
 test('repostar: cartão "X repostou" + cartão do original (com a imagem); conta no original; não repete', async () => {
   const a = await ambiente();
   await a.perfil('U1', 'Ana', 'ana');
-  const r0 = await a.envia(a.slash('U1', 'postar', { perfil: '1', imagem: 'F1' }, { F1: PNG }));
-  await a.envia(a.modal('U1', r0.corpo.data.custom_id, 'meu post')); await a.fim();
+  await a.post('U1', 1, { texto: 'meu post', imagem: PNG });
   const original = msgsDoFeed(a.d)[0];
   a.d.msgs[original.id].embeds[0].image = { url: 'https://cdn.discordapp.com/fresh/post.png' };   // o Discord devolve a imagem já hospedada
   await a.perfil('U2', 'Bia', 'bia');
@@ -245,8 +279,9 @@ test('administração: NPC, verificado e postar como NPC; jogador comum não pod
   await n('U8', 'admin npc', { nome: 'Prefeito', handle: 'prefeito', verificado: true }, adm); await a.fim();
   assert.match(a.ultima(), /NPC criado.*com selo de verificado/);
   const npc = await a.db.prepare('SELECT * FROM perfis').first(); assert.equal(npc.npc, 1); assert.equal(npc.dono, null); assert.equal(npc.verificado, 1);
-  assert.match((await a.envia(a.slash('U9', 'postar', { perfil: String(npc.id) }))).corpo.data.content, /não é seu/);
-  const r = await a.envia(a.slash('U8', 'postar', { perfil: String(npc.id) }, undefined, adm)); assert.equal(r.corpo.type, 9);
+  assert.match((await a.envia(a.slash('U9', 'admin postar', { perfil: String(npc.id) }))).corpo.data.content, /só para a administração/);
+  await a.envia(a.modal('U9', 'pm:' + npc.id, 'forjado')); await a.fim(); assert.match(a.ultima(), /não é seu/);   // nem forjando o formulário
+  const r = await a.envia(a.slash('U8', 'admin postar', { perfil: String(npc.id) }, undefined, adm)); assert.equal(r.corpo.type, 9); assert.equal(r.corpo.data.custom_id, 'pm:' + npc.id);
   await a.envia(a.modal('U8', r.corpo.data.custom_id, 'Inauguração da obra', adm)); await a.fim();
   assert.match(msgsDoFeed(a.d)[0].embeds[0].description, /^\*\*Prefeito\*\* <:verificado_orkut:444> · @prefeito/);
   await n('U8', 'admin verificar', { perfil: String(npc.id), verificado: false }, adm); await a.fim();
@@ -263,6 +298,8 @@ test('editar perfil: dono muda nome; outro não; usuário repetido não', async 
   await a.envia(a.slash('U2', 'perfil editar', { perfil: '1', nome: 'Hack' })); await a.fim(); assert.match(a.ultima(), /não é seu/);
   await a.envia(a.slash('U1', 'perfil editar', { perfil: '1', handle: 'bia' })); await a.fim(); assert.match(a.ultima(), /já existe/);
   await a.envia(a.slash('U1', 'perfil editar', { perfil: '1' })); await a.fim(); assert.match(a.ultima(), /não mudou nada/);
+  await a.envia(a.slash('U1', 'perfil editar', { nome: 'Ana Sem Escolher' })); await a.fim(); assert.match(a.ultima(), /atualizado: \*\*Ana Sem Escolher\*\*/);   // sem o campo perfil: vale o perfil da pessoa
+  await a.envia(a.slash('U7', 'perfil editar', { nome: 'X' })); await a.fim(); assert.match(a.ultima(), /ainda não tem perfil/);
   await a.envia(a.slash('U1', 'perfil editar', { perfil: '1', foto: 'F1' }, { F1: PNG })); await a.fim();
   const antes = (await a.db.prepare('SELECT * FROM perfis WHERE id = 1').first()).foto_msg;
   await a.envia(a.slash('U1', 'perfil editar', { perfil: '1', foto: 'F1' }, { F1: PNG })); await a.fim();
@@ -271,14 +308,14 @@ test('editar perfil: dono muda nome; outro não; usuário repetido não', async 
 });
 test('lista de perfis e autocompletar', async () => {
   const a = await ambiente();
-  await a.perfil('U1', 'Ana Lima', 'ana'); await a.perfil('U1', 'Bruno', 'bru'); await a.perfil('U2', 'Carla', 'carla');
+  await a.perfil('U1', 'Ana Lima', 'ana', undefined, ADM); await a.perfil('U1', 'Bruno', 'bru', undefined, ADM); await a.perfil('U2', 'Carla', 'carla');
   assert.match((await a.envia(a.slash('U1', 'perfil lista'))).corpo.data.content, /Ana Lima.*@ana[\s\S]*Bruno.*@bru/);
   assert.match((await a.envia(a.slash('U5', 'perfil lista'))).corpo.data.content, /ainda não tem perfil/);
   const auto = (user, caminho, q, mem) => { const s = a.slash(user, caminho, {}, undefined, mem); const folha = caminho.split(' ').length === 2 ? s.data.options[0].options[0] : s.data.options[0]; folha.options = [{ name: 'perfil', type: 3, value: q, focused: true }]; s.type = 4; return a.envia(s); };
-  let r = await auto('U1', 'postar', 'an'); assert.deepEqual(r.corpo.data.choices, [{ name: 'Ana Lima (@ana)', value: '1' }]);
-  r = await auto('U1', 'postar', ''); assert.equal(r.corpo.data.choices.length, 2);
-  r = await auto('U1', 'admin verificar', ''); assert.deepEqual(r.corpo.data.choices, []);   // não é admin
-  r = await auto('U1', 'admin verificar', '', { permissions: '8' }); assert.equal(r.corpo.data.choices.length, 3);
+  let r = await auto('U1', 'admin postar', 'an', ADM); assert.deepEqual(r.corpo.data.choices, [{ name: 'Ana Lima (@ana)', value: '1' }]);
+  r = await auto('U1', 'admin postar', '', ADM); assert.equal(r.corpo.data.choices.length, 2);
+  r = await auto('U2', 'admin verificar', ''); assert.deepEqual(r.corpo.data.choices, []);   // não é admin
+  r = await auto('U1', 'admin verificar', '', ADM); assert.equal(r.corpo.data.choices.length, 3);
 });
 test('caracteres especiais no nome não viram formatação', async () => {
   const a = await ambiente();
@@ -298,7 +335,7 @@ test('sem canal do feed configurado, avisa em português', async () => {
 test('/instalar: cria tabelas, registra comandos e confere tudo', async () => {
   const a = await ambiente({ emojis: false });
   const t = await instalar(a.env, 'https://orkut.exemplo.workers.dev', a.d.f);
-  assert.match(t, /✅ Banco de dados/); assert.match(t, /✅ Comandos registrados: \/orkut/); assert.match(t, /✅ Webhook do feed/);
+  assert.match(t, /✅ Banco de dados/); assert.match(t, /✅ Comandos registrados: \/postar, \/orkut/); assert.match(t, /✅ Webhook do feed/);
   assert.match(t, /❌ Faltam emojis.*like_orkut/); assert.match(t, /✅ Data do RP.*20\/12\/2006/);
   assert.match(t, /https:\/\/orkut\.exemplo\.workers\.dev\/interactions/);
   assert.equal(await instalar({ ...a.env, DISCORD_BOT_TOKEN: undefined }, 'x', a.d.f), 'ERRO: falta o segredo DISCORD_BOT_TOKEN no painel da Cloudflare.');

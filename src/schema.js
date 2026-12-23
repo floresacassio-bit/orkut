@@ -34,9 +34,4 @@ export const TABELAS = [
     id TEXT NOT NULL,
     token TEXT NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS pendentes (
-    id TEXT PRIMARY KEY,
-    dados TEXT NOT NULL,
-    criado_em INTEGER NOT NULL
-  )`,
 ];

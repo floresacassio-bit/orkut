@@ -1,6 +1,7 @@
 // Configuração do Orkut. Os IDs não são segredos.
 export const COR = 0xEF0491;              // rosa do Orkut
-export const MAX_PERFIS = 5;               // perfis (personagens) por jogador
+export const MAX_PERFIS_JOGADOR = 1;       // jogador comum: um perfil só
+export const MAX_PERFIS_ADMIN = 5;         // administração: até 5 perfis próprios (NPCs não contam)
 export const MAX_TEXTO_POST = 1800;
 export const MAX_TEXTO_COMENTARIO = 1500;
 export const MAX_IMAGEM = 8 * 1024 * 1024; // bytes

@@ -20,7 +20,7 @@ const rodape = (id, dataRP) => ({ text: ['orkut', dataRP, 'post:' + id].filter(B
 export function embedPost({ perfil, texto, id, dataRP, em, resp, imagem }) {
   const linhas = [cabecalho(perfil, em)];
   if (resp) linhas.push(`↪ respondendo a [${esc(resp.nome)}](${resp.link})`);
-  const d = linhas.join('\n') + '\n\n' + texto;
+  const d = linhas.join('\n') + (texto ? '\n\n' + texto : '');
   const e = { color: COR, description: d.slice(0, 4000), footer: rodape(id, dataRP) };
   if (imagem) e.image = { url: imagem };
   return e;
