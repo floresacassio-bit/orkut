@@ -1,0 +1,60 @@
+// Criar e editar perfis (personagens).
+import * as D from './db.js';
+import { Aviso } from './erros.js';
+import { guardaFoto, apagaFoto, conferirImagem } from './acoes.js';
+import { MAX_PERFIS, MAX_FOTO } from './config.js';
+import { limpaNome, normalizaHandle, nomeValido, handleValido } from './cartao.js';
+
+const MSG_NOME = 'Nome inválido: use de 2 a 60 caracteres e sem as palavras "discord" ou "clyde" (o Discord não deixa).';
+const MSG_HANDLE = 'Usuário inválido: use de 3 a 24 caracteres, só letras minúsculas sem acento, números, "_" e ".".';
+const unico = e => /UNIQUE/i.test(String(e && e.message));
+
+export const podeUsarPerfil = (p, userId, admin) => !!p && (p.dono === userId || (p.npc === 1 && admin));
+export const podeEditarPerfil = (p, userId, admin) => !!p && (p.dono === userId || admin);
+
+// Acha pelo número (vindo do autocompletar) ou pelo @usuário digitado
+export async function achaPerfil(db, valor) {
+  const v = String(valor ?? '').trim();
+  if (/^\d+$/.test(v)) { const p = await D.perfilPorId(db, Number(v)); if (p) return p; }
+  const h = normalizaHandle(v);
+  return h ? D.perfilPorHandle(db, h) : null;
+}
+
+export async function criarPerfil(c, { dono, nome, handle, att, npc = false, verificado = false }) {
+  nome = limpaNome(nome); handle = normalizaHandle(handle);
+  if (!nomeValido(nome)) throw new Aviso(MSG_NOME);
+  if (!handleValido(handle)) throw new Aviso(MSG_HANDLE);
+  if (await D.perfilPorHandle(c.db, handle)) throw new Aviso(`O usuário @${handle} já existe. Escolha outro.`);
+  if (!npc && (await D.contaPerfis(c.db, dono)) >= MAX_PERFIS) throw new Aviso(`Você já tem ${MAX_PERFIS} perfis, que é o máximo.`);
+  const erroImg = conferirImagem(att, MAX_FOTO); if (erroImg) throw new Aviso(erroImg);
+  const foto = att ? await guardaFoto(c, att, handle) : {};
+  try { await D.criaPerfil(c.db, { dono: npc ? null : dono, nome, handle, ...foto, verificado, npc }); }
+  catch (e) { if (unico(e)) throw new Aviso(`O usuário @${handle} já existe. Escolha outro.`); throw e; }
+  return `✅ Perfil ${npc ? 'de NPC ' : ''}criado: **${nome}** (@${handle})${verificado ? ' com selo de verificado' : ''}.${npc ? '' : '\nAgora use `/orkut postar` para publicar.'}`;
+}
+
+export async function editarPerfil(c, { userId, admin, perfil, nome, handle, att }) {
+  const p = await achaPerfil(c.db, perfil);
+  if (!p) throw new Aviso('Não achei esse perfil. Escolha um da lista que aparece ao digitar.');
+  if (!podeEditarPerfil(p, userId, admin)) throw new Aviso('Esse perfil não é seu.');
+  const mud = {};
+  if (nome !== undefined) { nome = limpaNome(nome); if (!nomeValido(nome)) throw new Aviso(MSG_NOME); mud.nome = nome; }
+  if (handle !== undefined) {
+    handle = normalizaHandle(handle); if (!handleValido(handle)) throw new Aviso(MSG_HANDLE);
+    const outro = await D.perfilPorHandle(c.db, handle); if (outro && outro.id !== p.id) throw new Aviso(`O usuário @${handle} já existe. Escolha outro.`);
+    mud.handle = handle;
+  }
+  const erroImg = conferirImagem(att, MAX_FOTO); if (erroImg) throw new Aviso(erroImg);
+  if (att) Object.assign(mud, await guardaFoto(c, att, mud.handle || p.handle));
+  if (!Object.keys(mud).length) throw new Aviso('Você não mudou nada. Preencha nome, usuário ou foto.');
+  try { await D.atualizaPerfil(c.db, p.id, mud); } catch (e) { if (unico(e)) throw new Aviso(`O usuário @${mud.handle} já existe. Escolha outro.`); throw e; }
+  if (att) await apagaFoto(c, p);
+  return `✅ Perfil atualizado: **${mud.nome || p.nome}** (@${mud.handle || p.handle}). Vale para os próximos posts; os que já saíram ficam como estão.`;
+}
+
+export async function defineVerificado(c, { perfil, verificado }) {
+  const p = await achaPerfil(c.db, perfil);
+  if (!p) throw new Aviso('Não achei esse perfil.');
+  await D.atualizaPerfil(c.db, p.id, { verificado: verificado ? 1 : 0 });
+  return `✅ **${p.nome}** (@${p.handle}) ${verificado ? 'agora tem' : 'não tem mais'} o selo de verificado. Vale para os próximos posts.`;
+}

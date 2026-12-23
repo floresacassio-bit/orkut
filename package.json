@@ -1,0 +1,8 @@
+{
+ "name": "orkut-alrp",
+ "private": true,
+ "type": "module",
+ "scripts": {
+  "test": "node --test testes/orkut.test.mjs"
+ }
+}

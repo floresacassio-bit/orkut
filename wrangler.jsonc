@@ -1,0 +1,26 @@
+{
+  // O "name" precisa ser IGUAL ao nome do projeto criado no painel da Cloudflare.
+  "name": "orkut-alrp",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  // Nada aqui é segredo. O token do bot NÃO vai aqui: fica como segredo DISCORD_BOT_TOKEN no painel da Cloudflare.
+  "vars": {
+    "DISCORD_APP_ID": "1585335136084430921",
+    "DISCORD_PUBLIC_KEY": "e9a55e2b973c3ad12d4bfa8afe34c3c9b6e3743e3cdaaebbdf4f7c67a43867b0",
+    // Canal onde o feed do Orkut aparece (cole o ID do canal)
+    "FEED_CANAL_ID": "COLE_AQUI_O_ID_DO_CANAL_DO_FEED",
+    // Canal PRIVADO só do bot, onde ele guarda as fotos de perfil (cole o ID do canal)
+    "ARQUIVOS_CANAL_ID": "COLE_AQUI_O_ID_DO_CANAL_DE_ARQUIVOS"
+  },
+  // O banco de dados (D1). Troque o database_id pelo ID que o painel mostra.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "orkut", "database_id": "COLE_AQUI_O_ID_DO_BANCO" }
+  ],
+  // Logo padrão (perfil sem foto)
+  "assets": { "directory": "./public" },
+  // Para ler a data do RP do Arauto (uma fonte só). Precisa existir um Worker chamado arauto-alrp.
+  "services": [
+    { "binding": "ARAUTO", "service": "arauto-alrp" }
+  ],
+  "observability": { "enabled": true }
+}
