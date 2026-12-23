@@ -18,7 +18,11 @@ export function ehAdmin(i, env) {
 }
 
 // Edita a resposta "só para você" quando o trabalho termina (a resposta inicial precisa sair em menos de 3 segundos)
-const responde = (f, i, texto) => f(`https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}/messages/@original`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: String(texto).slice(0, 1900), components: [] }) });
+const responde = async (f, i, texto) => {
+  const r = await f(`https://discord.com/api/v10/webhooks/${i.application_id}/${i.token}/messages/@original`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: String(texto).slice(0, 1900), components: [] }) });
+  if (!r.ok) console.error('orkut: o Discord recusou a resposta', r.status, (await r.text()).slice(0, 300));   // aparece nos logs da Cloudflare
+  return r;
+};
 
 // Lê as opções do comando: caminho (["perfil","criar"]) e valores por nome
 function rota(i) {
@@ -42,8 +46,8 @@ export async function trataInteracao(req, env, ctx, f = fetch) {
   if (!i.guild_id || !i.member) return soVoce('O Orkut só funciona dentro do servidor.');
   if (!env.DB) return soVoce('O banco de dados ainda não foi ligado (falta o D1 no wrangler.jsonc).');
   const api = criaApi(env, f), user = i.member.user.id, admin = ehAdmin(i, env);
-  const c = { env, f, api, db: env.DB, origem: new URL(req.url).origin, guildId: i.guild_id };
-  const tarefa = fn => { ctx.waitUntil(fn().then(t => responde(f, i, t)).catch(e => { if (!(e instanceof Aviso)) console.error('orkut', e && e.stack || e); return responde(f, i, '❌ ' + textoDoErro(e)); })); return json({ type: 5, data: { flags: 64 } }); };
+  const c = { env, f: (...a) => f(...a), api, db: env.DB, origem: new URL(req.url).origin, guildId: i.guild_id };
+  const tarefa = fn => { ctx.waitUntil(fn().then(t => responde(f, i, t)).catch(e => { if (!(e instanceof Aviso)) console.error('orkut', e && e.stack || e); return responde(f, i, '❌ ' + textoDoErro(e)); }).catch(e => console.error('orkut: falha ao responder', e && e.stack || e))); return json({ type: 5, data: { flags: 64 } }); };
 
   // ---------- comandos ----------
   if (i.type === 2 && i.data.name === 'orkut') {
