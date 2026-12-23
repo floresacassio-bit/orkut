@@ -36,7 +36,8 @@ export function discordFalso({ emojis = true } = {}) {
     if (init.body instanceof FormData) { const j = JSON.parse(init.body.get('payload_json')); const f = init.body.get('files[0]'); return { corpo: j, arquivo: f ? { nome: f.name, tipo: f.type, tam: f.size } : null }; }
     return { corpo: JSON.parse(init.body), arquivo: null };
   };
-  e.f = async (url, init = {}) => {
+  e.f = async function (url, init = {}) {
+    if (this !== undefined) throw new TypeError('Illegal invocation: o fetch foi chamado como método (no Workers isso dá erro)');
     const u = new URL(url), p = u.pathname.replace('/api/v10', ''), m = init.method || 'GET', { corpo, arquivo } = corpoDe(init);
     e.chamadas.push({ m, p, q: u.search, corpo, arquivo });
     if (u.host === 'cdn.discordapp.com' && p.startsWith('/anexo/')) return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200, headers: { 'content-type': 'image/png' } });

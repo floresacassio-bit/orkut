@@ -46,7 +46,7 @@ export async function trataInteracao(req, env, ctx, f = fetch) {
   if (!i.guild_id || !i.member) return soVoce('O Orkut só funciona dentro do servidor.');
   if (!env.DB) return soVoce('O banco de dados ainda não foi ligado (falta o D1 no wrangler.jsonc).');
   const api = criaApi(env, f), user = i.member.user.id, admin = ehAdmin(i, env);
-  const c = { env, f, api, db: env.DB, origem: new URL(req.url).origin, guildId: i.guild_id };
+  const c = { env, f: (...a) => f(...a), api, db: env.DB, origem: new URL(req.url).origin, guildId: i.guild_id };
   const tarefa = fn => { ctx.waitUntil(fn().then(t => responde(f, i, t)).catch(e => { if (!(e instanceof Aviso)) console.error('orkut', e && e.stack || e); return responde(f, i, '❌ ' + textoDoErro(e)); }).catch(e => console.error('orkut: falha ao responder', e && e.stack || e))); return json({ type: 5, data: { flags: 64 } }); };
 
   // ---------- comandos ----------
