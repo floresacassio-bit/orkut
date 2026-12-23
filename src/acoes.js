@@ -4,6 +4,7 @@ import { Aviso } from './erros.js';
 import * as D from './db.js';
 import { embedPost, embedsRepost, botoes, linkMsg } from './cartao.js';
 import { MAX_FOTO, COR, EMOJIS } from './config.js';
+import { resolveMencoes, linhaDeAviso } from './mencoes.js';
 
 const API = 'https://discord.com/api/v10';
 const agora = () => Date.now();
@@ -116,14 +117,15 @@ const ZERO = { curtidas: 0, comentarios: 0, reposts: 0 };
 const textoErro = (r, o) => `O Discord recusou ${o} (${erroTxt(r)}).`;
 
 // Cria a linha no banco, publica e guarda o ID da mensagem; se falhar, desfaz a linha
-async function publica(c, { perfil, tipo, alvo_id, texto, autor, montaEmbeds, arquivo }) {
+async function publica(c, { perfil, tipo, alvo_id, texto, autor, montaEmbeds, arquivo, mencoes }) {
   const canal = c.env.FEED_CANAL_ID;
   if (!canal || /^COLE/.test(canal)) throw new Aviso('Falta configurar FEED_CANAL_ID (o canal do feed) no wrangler.jsonc.');
   const [em, data] = await Promise.all([emojisApp(c), dataRP(c)]);
   const id = await D.criaPost(c.db, { perfil_id: perfil.id, tipo, alvo_id, texto, canal_id: canal, data_rp: data, autor });
   try {
     const embeds = await montaEmbeds({ id, em, data });
-    const corpo = { username: perfil.nome.slice(0, 80), avatar_url: await avatarUrl(c, perfil), embeds, components: botoes(id, ZERO, em), allowed_mentions: { parse: [] } };
+    const corpo = { username: perfil.nome.slice(0, 80), avatar_url: await avatarUrl(c, perfil), embeds, components: botoes(id, ZERO, em), allowed_mentions: { parse: [], users: mencoes ? mencoes.usuarios : [], roles: mencoes ? mencoes.cargos : [] } };
+    if (mencoes && (mencoes.usuarios.length || mencoes.cargos.length)) corpo.content = linhaDeAviso(mencoes);
     if (arquivo) corpo.attachments = [{ id: 0, filename: arquivo.nome }];
     const r = await enviaNoFeed(c, canal, corpo, arquivo);
     if (!r.ok || !r.json) throw new Aviso(textoErro(r, 'a publicação'));
@@ -133,16 +135,17 @@ async function publica(c, { perfil, tipo, alvo_id, texto, autor, montaEmbeds, ar
 }
 
 export async function publicaPost(c, { perfil, texto, imagem, autor }) {
-  const arquivo = imagem ? await baixa(c, imagem) : null;
-  const r = await publica(c, { perfil, tipo: 'post', texto, autor, arquivo,
-    montaEmbeds: ({ id, em, data }) => [embedPost({ perfil, texto, id, dataRP: data, em, imagem: arquivo && 'attachment://' + arquivo.nome })] });
+  const arquivo = imagem ? await baixa(c, imagem) : null, m = await resolveMencoes(c.db, texto, autor);
+  const r = await publica(c, { perfil, tipo: 'post', texto, autor, arquivo, mencoes: m,
+    montaEmbeds: ({ id, em, data }) => [embedPost({ perfil, texto: m.texto, id, dataRP: data, em, imagem: arquivo && 'attachment://' + arquivo.nome })] });
   return { ...r, link: linkMsg(c.guildId, r.canal, r.msg) };
 }
 
 export async function publicaComentario(c, { perfil, alvo, texto, autor }) {
   const link = linkMsg(c.guildId, alvo.canal_id, alvo.msg_id);
-  const r = await publica(c, { perfil, tipo: 'comentario', alvo_id: alvo.id, texto, autor,
-    montaEmbeds: ({ id, em, data }) => [embedPost({ perfil, texto, id, dataRP: data, em, resp: { nome: alvo.p_nome, link } })] });
+  const m = await resolveMencoes(c.db, texto, autor);
+  const r = await publica(c, { perfil, tipo: 'comentario', alvo_id: alvo.id, texto, autor, mencoes: m,
+    montaEmbeds: ({ id, em, data }) => [embedPost({ perfil, texto: m.texto, id, dataRP: data, em, resp: { nome: alvo.p_nome, link } })] });
   await atualizaBotoes(c, alvo.id).catch(e => console.error('orkut', e && e.message));
   return { ...r, link: linkMsg(c.guildId, r.canal, r.msg) };
 }

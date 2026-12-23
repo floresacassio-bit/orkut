@@ -5,6 +5,7 @@ import { trataInteracao } from '../src/interacoes.js';
 import { COMANDOS } from '../src/comandos.js';
 import { criaTabelas } from '../src/db.js';
 import { zeraCaches } from '../src/acoes.js';
+import { resolveMencoes } from '../src/mencoes.js';
 import { esc, embedPost, embedsRepost, botoes, handleValido, nomeValido, normalizaHandle } from '../src/cartao.js';
 import worker, { instalar } from '../src/index.js';
 
@@ -160,7 +161,7 @@ test('publica pelo webhook com nome, foto padrão, cartão rosa, data e botões'
   assert.match(await a.post('U1', 1, 'Que festa foi aquela ontem!'), /✅ Publicado: https:\/\/discord\.com\/channels\/G\/FEED\/P\d+/);
   const [m] = msgsDoFeed(a.d);
   assert.equal(m.username, 'Ana Lima'); assert.equal(m.avatar_url, 'https://x/orkut.png');
-  assert.deepEqual(m.mentions, { parse: [] });
+  assert.deepEqual(m.mentions, { parse: [], users: [], roles: [] }); assert.equal(m.content, undefined);
   assert.equal(m.embeds[0].description, '**Ana Lima** · @ana_lima\n\nQue festa foi aquela ontem!');
   assert.equal(m.embeds[0].footer.text, 'orkut · 20/12/2006 · post:1');
   assert.deepEqual(m.components[0].components.map(b => b.label), ['0', '0', '0']);
@@ -345,4 +346,49 @@ test('rotas do Worker', async () => {
   const a = await ambiente();
   assert.match(await (await worker.fetch(new Request('https://x/'), a.env, a.ctx)).text(), /Orkut/);
   const r = await worker.fetch(await assinado({ type: 1 }, 'https://x/interactions'), a.env, a.ctx); assert.deepEqual(await r.json(), { type: 1 });
+});
+
+// ---------- menções ----------
+test('menção a perfil (@usuario): destaca no cartão e avisa o jogador dono, menos quem escreveu', async () => {
+  const a = await ambiente();
+  await a.perfil('U1', 'Ana', 'ana_lima'); await a.perfil('U2', 'Bia', 'bia');
+  await a.post('U2', 2, 'Oi @ana_lima, tudo bem? E você, @Bia?');   // marca a Ana e a si mesma
+  const m = msgsDoFeed(a.d)[0];
+  assert.equal(m.embeds[0].description, '**Bia** · @bia\n\nOi **@ana_lima**, tudo bem? E você, **@bia**?');
+  assert.equal(m.content, '<@U1>'); assert.deepEqual(m.mentions, { parse: [], users: ['U1'], roles: [] });
+});
+test('menção a partido: avisa o cargo; outros cargos, @everyone e @here nunca avisam', async () => {
+  const a = await ambiente();
+  await a.perfil('U1', 'Ana', 'ana');
+  await a.post('U1', 1, 'Reunião do @PT e do @pdt. Atenção @everyone e @here! <@&999> @Moderador');
+  const m = msgsDoFeed(a.d)[0];
+  assert.deepEqual(m.mentions.roles.sort(), ['1357867219920359601', '1357867219933200615']); assert.deepEqual(m.mentions.users, []);
+  assert.match(m.content, /<@&1357867219920359601>/); assert.match(m.content, /<@&1357867219933200615>/);
+  assert.match(m.embeds[0].description, /Reunião do <@&1357867219920359601> e do <@&1357867219933200615>\./);
+  assert.ok(m.embeds[0].description.includes('@\u200beveryone') && m.embeds[0].description.includes('@\u200bhere'));
+  assert.ok(!m.mentions.roles.includes('999')); assert.ok(m.embeds[0].description.includes('@Moderador'));   // texto comum, sem aviso
+});
+test('menção em comentário também vale; NPC (sem jogador) não notifica ninguém', async () => {
+  const a = await ambiente(), adm = ADM;
+  await a.envia(a.slash('U8', 'admin npc', { nome: 'Prefeito', handle: 'prefeito' }, undefined, adm)); await a.fim();
+  await a.perfil('U1', 'Ana', 'ana'); await a.post('U1', 2, 'oi');
+  await a.perfil('U2', 'Bia', 'bia');
+  await a.envia(a.modal('U2', 'cm:1:3', { texto: 'Concordo, @prefeito e @ana! Fala, @PFL' })); await a.fim();
+  const com = msgsDoFeed(a.d)[1];
+  assert.deepEqual(com.mentions.users, ['U1']); assert.deepEqual(com.mentions.roles, ['1550214095226015795']);
+  assert.match(com.embeds[0].description, /Concordo, \*\*@prefeito\*\* e \*\*@ana\*\*! Fala, <@&1550214095226015795>/);
+});
+test('sigla de partido não pode ser usuário de perfil', async () => {
+  const a = await ambiente();
+  await a.envia(a.slash('U1', 'perfil criar', { nome: 'Fulano', handle: 'pdt' })); await a.fim();
+  assert.match(a.ultima(), /nome de um partido/);
+  await a.envia(a.slash('U1', 'perfil criar', { nome: 'Fulano', handle: 'pmdb' })); await a.fim();
+  assert.match(a.ultima(), /nome de um partido/);
+});
+test('resolveMencoes: ponto final, e-mail e usuário inexistente não viram menção', async () => {
+  const a = await ambiente();
+  await a.perfil('U1', 'Ana', 'ana');
+  let r = await resolveMencoes(a.db, 'veja @ana. Contato: joao@ana.com e @ninguem', 'U9');
+  assert.equal(r.texto, 'veja **@ana**. Contato: joao@ana.com e @ninguem'); assert.deepEqual(r.usuarios, ['U1']);
+  r = await resolveMencoes(a.db, 'x '.repeat(5), 'U9'); assert.deepEqual(r, { texto: 'x x x x x ', usuarios: [], cargos: [] });
 });

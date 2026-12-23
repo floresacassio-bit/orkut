@@ -3,6 +3,7 @@ import * as D from './db.js';
 import { Aviso } from './erros.js';
 import { guardaFoto, apagaFoto, conferirImagem } from './acoes.js';
 import { MAX_PERFIS_JOGADOR, MAX_PERFIS_ADMIN, MAX_FOTO } from './config.js';
+import { ehSiglaDePartido } from './mencoes.js';
 import { limpaNome, normalizaHandle, nomeValido, handleValido } from './cartao.js';
 
 const MSG_NOME = 'Nome inválido: use de 2 a 60 caracteres e sem as palavras "discord" ou "clyde" (o Discord não deixa).';
@@ -24,6 +25,7 @@ export async function criarPerfil(c, { dono, nome, handle, att, npc = false, ver
   nome = limpaNome(nome); handle = normalizaHandle(handle);
   if (!nomeValido(nome)) throw new Aviso(MSG_NOME);
   if (!handleValido(handle)) throw new Aviso(MSG_HANDLE);
+  if (ehSiglaDePartido(handle)) throw new Aviso(`@${handle} é o nome de um partido e não pode ser usado como usuário. Escolha outro.`);
   if (await D.perfilPorHandle(c.db, handle)) throw new Aviso(`O usuário @${handle} já existe. Escolha outro.`);
   const maximo = admin ? MAX_PERFIS_ADMIN : MAX_PERFIS_JOGADOR;
   if (!npc && (await D.contaPerfis(c.db, dono)) >= maximo) throw new Aviso(maximo === 1 ? 'Você já tem um perfil. Cada jogador tem um só; para mudar nome, usuário ou foto, use `/orkut perfil editar`.' : `Você já tem ${maximo} perfis, que é o máximo.`);
@@ -48,6 +50,7 @@ export async function editarPerfil(c, { userId, admin, perfil, nome, handle, att
   if (nome !== undefined) { nome = limpaNome(nome); if (!nomeValido(nome)) throw new Aviso(MSG_NOME); mud.nome = nome; }
   if (handle !== undefined) {
     handle = normalizaHandle(handle); if (!handleValido(handle)) throw new Aviso(MSG_HANDLE);
+    if (ehSiglaDePartido(handle)) throw new Aviso(`@${handle} é o nome de um partido e não pode ser usado como usuário. Escolha outro.`);
     const outro = await D.perfilPorHandle(c.db, handle); if (outro && outro.id !== p.id) throw new Aviso(`O usuário @${handle} já existe. Escolha outro.`);
     mud.handle = handle;
   }
